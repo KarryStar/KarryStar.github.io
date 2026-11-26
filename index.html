@@ -71,6 +71,19 @@ footer a:hover{text-decoration:underline}
   header h1{font-size:26px}
   .grid{grid-template-columns:1fr}
 }
+
+/* 安装引导（底部提示条，可关闭）：iOS 的 Safari 不提供安装提示，需要指引用户「分享 → 添加到主屏幕」；
+   Chrome / Edge 通过 beforeinstallprompt 给出「安装」按钮 */
+.install-tip{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;margin:0 auto;max-width:560px;display:flex;align-items:center;gap:12px;padding:12px 10px 12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(22,43,35,.2);font-size:13.5px;color:var(--ink)}
+.install-tip[hidden]{display:none}
+.install-tip img{width:44px;height:44px;border-radius:10px;flex:none}
+.install-tip .tx{flex:1;min-width:0;line-height:1.55}
+.install-tip .tx b{display:block;font-size:14.5px}
+.install-tip .tx span{display:block;color:var(--ink-2)}
+.install-tip .tx svg{width:1.1em;height:1.1em;vertical-align:-.18em;color:var(--blue)}
+.install-tip .act{flex:none;padding:8px 16px;border:none;border-radius:99px;background:var(--green-700);color:#fff;font-family:inherit;font-weight:600;font-size:13.5px;cursor:pointer}
+.install-tip .act[hidden]{display:none}
+.install-tip .x{flex:none;width:32px;height:32px;padding:0;border:none;background:none;border-radius:50%;color:var(--ink-3);font-family:inherit;font-size:22px;line-height:1;cursor:pointer}
 </style>
 </head>
 <body>
@@ -130,6 +143,51 @@ footer a:hover{text-decoration:underline}
 
 <script>
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+</script>
+
+<!-- 安装引导：只在浏览器里（未安装、非应用内打开）出现，关闭后 30 天内不再显示 -->
+<div class="install-tip" id="installTip" hidden>
+  <img src="/icon-192.png" alt="" width="44" height="44">
+  <div class="tx"><b>把学习站装到主屏幕</b><span id="installTipText"></span></div>
+  <button class="act" id="installBtn" type="button" hidden>安装</button>
+  <button class="x" id="installClose" type="button" aria-label="关闭安装提示">×</button>
+</div>
+<script>
+(function () {
+  const tip = document.getElementById("installTip");
+  if (!tip) return;
+  /* 已经装成应用（主屏应用 / display-mode 为 standalone）就不提示 */
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) return;
+  /* 用户关闭过之后，30 天内不再打扰 */
+  const KEY = "install_tip_dismissed_at";
+  if (Date.now() - (+localStorage.getItem(KEY) || 0) < 30 * 864e5) return;
+
+  const btn = document.getElementById("installBtn"), text = document.getElementById("installTipText");
+  const show = html => { text.innerHTML = html; tip.hidden = false; };
+  const hide = () => { tip.hidden = true; try { localStorage.setItem(KEY, String(Date.now())); } catch (_) {} };
+  document.getElementById("installClose").addEventListener("click", hide);
+
+  /* Chrome / Edge（安卓、电脑）：浏览器允许安装时触发 beforeinstallprompt，可就地给出「安装」按钮 */
+  let deferred = null;
+  addEventListener("beforeinstallprompt", e => {
+    e.preventDefault(); deferred = e;
+    btn.hidden = false;
+    show("安装后可从桌面直接打开，并支持离线使用。");
+  });
+  btn.addEventListener("click", () => {
+    if (!deferred) return;
+    deferred.prompt();                 /* 只能在用户手势（点击）里调用 */
+    deferred.userChoice.then(hide, hide); deferred = null;
+  });
+  addEventListener("appinstalled", hide);
+
+  /* iPhone / iPad 的 Safari：系统不提供安装提示，只能指引用户操作。
+     微信、QQ 等应用内浏览器没有这个菜单，不提示 */
+  if (navigator.standalone === false && !/MicroMessenger|QQ\/|Weibo|FBAN|FBAV|Instagram/i.test(navigator.userAgent)) {
+    const shareIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+    setTimeout(() => show("点 Safari 的「分享」" + shareIcon + "按钮，再选「添加到主屏幕」。装好后可全屏使用，并支持离线学习。"), 1200);
+  }
+})();
 </script>
 </body>
 </html>
